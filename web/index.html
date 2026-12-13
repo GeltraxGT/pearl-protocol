@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pearl Protocol — slow accretion, honest harvest</title>
+<meta name="description" content="In-browser simulation: nacre layers grow around an irritant for years; harvesting the pearl destroys the oyster. Compare fast extraction with patience.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23143e3a'/%3E%3Ccircle cx='32' cy='32' r='18' fill='%23f3e6d3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23e8cdb8'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%237a5a3a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loading" role="status" aria-label="Loading simulation">
+  <div class="loading-pearl" aria-hidden="true"></div>
+  <p>Seeding oysters…</p>
+</div>
+
+<header>
+  <p class="kicker">Pearl Protocol · research toy</p>
+  <h1>Slow accretion.<br>One harvest, and the oyster is gone.</h1>
+  <p class="lede">A pearl is nacre laid down layer by layer around an irritant, over years.
+  Its value grows faster than its size — but taking it destroys the oyster that made it.
+  There is no second pearl. Choose a policy and watch what patience is worth.</p>
+  <p class="label-note"><strong>In-browser simulation.</strong> Deterministic and seeded, so every
+  policy faces the same oysters and the same storms. This page mirrors the contract's rules
+  qualitatively; the repository benchmark (<code>bench/</code>) is authoritative for numbers.</p>
+</header>
+
+<main>
+  <section class="controls" aria-labelledby="controls-h">
+    <h2 id="controls-h">Policy &amp; horizon</h2>
+    <div class="control-grid">
+      <fieldset>
+        <legend>Harvest policy</legend>
+        <label><input type="radio" name="policy" value="fast_extract"> Fast extract <span>— harvest at year 2, take the small pearl now</span></label>
+        <label><input type="radio" name="policy" value="patient" checked> Patient <span>— wait the full horizon</span></label>
+        <label><input type="radio" name="policy" value="threshold"> Threshold <span>— harvest when size reaches target</span></label>
+        <label><input type="radio" name="policy" value="portfolio_mix"> Portfolio mix <span>— staggered cohorts, some early, some late</span></label>
+      </fieldset>
+      <div class="sliders">
+        <label for="horizon">Horizon: <output id="horizon-out" for="horizon">12 years</output></label>
+        <input id="horizon" type="range" min="4" max="20" step="1" value="12">
+        <label for="discount">Discount rate: <output id="discount-out" for="discount">5%/year</output></label>
+        <input id="discount" type="range" min="0" max="40" step="1" value="5">
+        <label for="seed">Seed</label>
+        <input id="seed" type="number" value="11" min="1" max="99999">
+        <p class="hint">Same seed + same horizon = same oysters, same disease, same storms.
+        Only the policy changes. Raise the discount rate and distant pearls shrink — past a point, fast extraction honestly wins.</p>
+      </div>
+    </div>
+    <div class="buttons">
+      <button id="play" type="button">▶ Run years</button>
+      <button id="step" type="button">Step one year</button>
+      <button id="reset" type="button">Reset bed</button>
+      <button id="compare" type="button">Compare all four policies (same seed)</button>
+    </div>
+    <p id="status" role="status" aria-live="polite">Bed seeded. Year 0 of 12 — 24 oysters alive, irritants in place, no nacre yet.</p>
+  </section>
+
+  <section class="stage" aria-labelledby="stage-h">
+    <h2 id="stage-h" class="visually-hidden">Pearl cross-section and oyster bed</h2>
+    <figure class="panel">
+      <figcaption><strong>Cross-section</strong> — <span id="cross-caption">selected oyster</span>.
+      Each ring is one year of nacre around the irritant at the centre.</figcaption>
+      <canvas id="cross" width="520" height="520" tabindex="0" role="img"
+        aria-label="Pearl cross-section canvas. Use left and right arrow keys to select a different oyster."></canvas>
+      <p class="hint">Keyboard: focus the cross-section, then ← / → to inspect another oyster.</p>
+    </figure>
+    <figure class="panel">
+      <figcaption><strong>Oyster bed</strong> — shell size tracks pearl size; colour tracks quality.
+      A harvested oyster is shown as an empty, broken shell: it does not grow back.</figcaption>
+      <canvas id="bed" width="640" height="520" tabindex="0" role="img"
+        aria-label="Oyster bed canvas showing twenty-four oysters. Use left and right arrow keys to select an oyster."></canvas>
+      <ul class="legend">
+        <li><span class="sw alive"></span> alive, accreting</li>
+        <li><span class="sw harvested"></span> harvested — oyster destroyed</li>
+        <li><span class="sw dead"></span> died (disease / storm / age)</li>
+      </ul>
+    </figure>
+  </section>
+
+  <section aria-labelledby="counters-h">
+    <h2 id="counters-h">The ledger, in words</h2>
+    <dl class="counters" id="counters"></dl>
+    <p id="verdict" class="verdict"></p>
+  </section>
+
+  <section aria-labelledby="compare-h" id="compare-section" hidden>
+    <h2 id="compare-h">Same bed, four policies</h2>
+    <div class="table-wrap"><table id="compare-table"></table></div>
+    <p class="hint">Identical seeded traces: growth, disease and storms are pre-drawn per oyster,
+    so differences below are caused by the policy alone. NPV discounts at the rate set above.
+    Waiting is not free — some oysters die with the pearl still inside, and that value is lost.</p>
+  </section>
+
+  <section aria-labelledby="log-h">
+    <h2 id="log-h">Events</h2>
+    <ol id="log" aria-live="polite"></ol>
+  </section>
+
+  <section aria-labelledby="how-h" class="how">
+    <h2 id="how-h">How to read this</h2>
+    <ul>
+      <li><strong>Superlinear value.</strong> Pearl value scales roughly with size<sup>2.3</sup> × quality,
+      so the last years of growth are worth far more than the first — if the oyster survives them.</li>
+      <li><strong>Harvest is terminal.</strong> Every harvest in the log destroys that oyster.
+      Fast extraction banks many small pearls and ends every story early.</li>
+      <li><strong>Mortality is the price of patience.</strong> Disease, storms and age kill some
+      oysters before harvest; their unharvested pearls are worth nothing here.</li>
+      <li><strong>Discounting argues for speed.</strong> NPV shrinks distant value.
+      At a high enough discount rate, fast extraction genuinely wins — try 30%/year.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>Pearl Protocol — a research-toy simulation. Not pearl-farming advice.
+  Numbers on this page are illustrative; see the repository benchmark for authoritative results.</p>
+</footer>
+<script src="pearl.js"></script>
+</body>
+</html>
